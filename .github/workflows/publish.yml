@@ -1,0 +1,74 @@
+name: Publish Windows client
+on:
+  push:
+    branches: [main]
+    paths: ['release-assets/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-windows
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'zzvdl/ai-signal-light-releases'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify files and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, os, re, urllib.request, urllib.parse
+          repo, commit = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_SHA']
+          raw = f'https://raw.githubusercontent.com/{repo}/{commit}/release-assets/'
+          def read(name):
+              with urllib.request.urlopen(raw + name, timeout=30) as r:
+                  return r.read(32 * 1024 * 1024 + 1)
+          manifest = read('ai-signal-update.json')
+          release = json.loads(base64.b64decode(json.loads(manifest)['payload'], validate=True))
+          version = release['version']
+          assert release['appId'] == 'AiSignalDesktop' and re.fullmatch(r'\d+\.\d+\.\d+\.\d+', version)
+          tag = 'v' + version
+          expected_url = f'https://github.com/{repo}/releases/download/{tag}/AI-Signal-Windows.exe'
+          assert release['url'] == expected_url
+          index = json.loads(read('publish-index.json'))
+          files = {name: read(name) for name in ['AI-Signal-Windows.exe', 'AI-Signal-Windows-Portable.zip']}
+          files['ai-signal-update.json'] = manifest
+          assert set(index) == set(files)
+          for name, data in files.items():
+              assert len(data) == index[name]['size'] and hashlib.sha256(data).hexdigest() == index[name]['sha256'], name
+          assert len(files['AI-Signal-Windows.exe']) == release['size']
+          assert hashlib.sha256(files['AI-Signal-Windows.exe']).hexdigest() == release['sha256']
+          notes = read('release-notes.txt').decode('utf-8-sig')
+          api_base = f'https://api.github.com/repos/{repo}'
+          def api(path, method='GET', value=None, binary=False):
+              url = path if path.startswith('https://') else api_base + path
+              assert urllib.parse.urlsplit(url).hostname in {'api.github.com', 'uploads.github.com'}
+              headers = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ai-signal-release'}
+              data = None
+              if value is not None:
+                  data = value if binary else json.dumps(value).encode()
+                  headers['Content-Type'] = 'application/octet-stream' if binary else 'application/json'
+              with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=60) as r:
+                  return json.load(r)
+          matches = [r for r in api('/releases?per_page=100') if r['tag_name'] == tag]
+          assert len(matches) <= 1
+          current = matches[0] if matches else api('/releases', 'POST', {'tag_name': tag, 'target_commitish': commit, 'name': 'AI 红绿灯 Windows ' + version, 'body': notes, 'draft': True, 'prerelease': False})
+          assert current['draft'], 'An already published version must never be overwritten; use a new version.'
+          existing = {a['name']: a for a in current['assets']}
+          upload = current['upload_url'].split('{')[0]
+          for name, data in files.items():
+              if name in existing:
+                  assert existing[name]['size'] == len(data) and existing[name].get('digest') == 'sha256:' + index[name]['sha256'], name
+                  continue
+              asset = api(upload + '?name=' + urllib.parse.quote(name), 'POST', data, binary=True)
+              assert asset['state'] == 'uploaded' and asset['size'] == len(data), name
+              if asset.get('digest'):
+                  assert asset['digest'] == 'sha256:' + index[name]['sha256'], name
+          result = api('/releases/' + str(current['id']), 'PATCH', {'name': 'AI 红绿灯 Windows ' + version + ' · 在线更新', 'body': notes, 'draft': False, 'prerelease': False, 'make_latest': 'true'})
+          assert not result['draft']
+          print('Published ' + result['html_url'])
+          PY
+
