@@ -1,14 +1,14 @@
 {
   "AI-Signal-Windows.exe": {
-    "size": 341504,
-    "sha256": "0119cc16b19ea6c2892924858316f5e1d54516049abadc6734899e293484ed98"
+    "size": 352768,
+    "sha256": "ae838eb3db5ab97081900aa362b777c2dfdc4079d27d19e8457b35494bdfead2"
   },
   "AI-Signal-Windows-Portable.zip": {
-    "size": 201543,
-    "sha256": "fcb8b67017f085fed2b10ca7244907f87a268ce3e4c718afc5e1bd041c95a7dc"
+    "size": 206044,
+    "sha256": "b63ba52971414fff60b220bec848992fdc61f3bb7f6e8e431391e844fcb48905"
   },
   "ai-signal-update.json": {
-    "size": 1745,
-    "sha256": "48e1853e34b82a13da5df242fc07e5677128ff9155e1b0833c0d62a884fcddaf"
+    "size": 1825,
+    "sha256": "99af6dfc9ba8eeb1c212c460230e38f176df5b9bfeacc6a72d69f3e98f6684c3"
   }
 }
